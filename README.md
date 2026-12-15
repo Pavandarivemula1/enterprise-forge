@@ -1,14 +1,14 @@
 # Enterprise Forge
 
-**Your coding agent says “done.” Did the tests pass on the code you have now?**
+**Did the tests pass before or after your coding agent’s last edit?**
 
-Forge is a local CLI that ties a check to a Git working tree. A manual note cannot turn a failure into a pass. Edit the code after a successful run and Forge asks for a fresh check.
+Forge records which version of your working tree passed each check. If you or your agent change a file afterward, `forge verify` exits with a failure until you rerun the check. It works before you commit, even when Git still points to the same commit.
 
-[Try the demo](#try-the-demo) · [See the original bug](docs/evidence/v2-result.txt) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+[Download the CLI](https://github.com/Pavandarivemula1/enterprise-forge/releases/download/v3.0.0-alpha.2/forge.pyz) · [Try the demo](#try-the-demo) · [Check your project](#check-your-project) · [Contribute](CONTRIBUTING.md)
+
+**3.0.0-alpha.2** · Linux · Python 3.10+ · Git · [MIT](LICENSE)
 
 ## Try the demo
-
-Python 3.10+ and Git on Linux. No API key, package install or AI subscription required.
 
 ```sh
 git clone https://github.com/Pavandarivemula1/enterprise-forge.git
@@ -23,42 +23,116 @@ PASS     Fixed the function and reran the same check.
 RECHECK  Code changed again. Previous pass is stale.
 ```
 
-The demo uses a temporary repository and a scripted repair. It exits zero only if the expected outcomes occur. Forge records commands you run. It cannot judge test quality or prevent someone from editing local state. Use the optional [Codex skill](SKILL.md) for development workflows.
+The demo makes a temporary Git repo, runs a failing check, applies a scripted fix, then breaks the code again. It exits successfully only when Forge catches the expected failures. Your project stays untouched.
 
-## Build the CLI
+Already downloaded [`forge.pyz`](https://github.com/Pavandarivemula1/enterprise-forge/releases/tag/v3.0.0-alpha.2)? Run `python3 forge.pyz demo`. The CLI uses the Python standard library and Git. It runs locally without an AI account.
 
-From a trusted checkout, build a single-file Python archive.
+## Why a note can’t turn a check green
+
+An earlier version of Forge accepted **`TODO` as evidence that a crashing app worked**. The app failed to start. The release checker returned success. The same app crashed again.
+
+[Read the original terminal output](docs/evidence/v2-result.txt) · [Inspect the regression test](tests/test_cycle.py)
+
+That bug shaped three rules in the current CLI.
+
+| What happened | What Forge does |
+|---|---|
+| Someone added “looks good” after a failure | Saves the note and keeps the failure |
+| An agent replaced a failing command with an easier one under the same ID | Rejects the replacement |
+| A file changed after the last successful run | Marks the result `recheck` the next time Forge inspects the tree |
+
+## Check your project
+
+Try this in the fresh Forge checkout first. The example uses Forge’s own regression suite, so you can see exactly what the check covers.
+
+**1. Put the CLI on your path.** This builds a single executable from the checkout. The install command skips an existing `forge` executable.
 
 ```sh
-python3 -m zipapp scripts -m cycle:cli -p '/usr/bin/env python3' -o /tmp/enterprise-forge.pyz
-python3 /tmp/enterprise-forge.pyz demo
+mkdir -p "$HOME/.local/bin"
+build_dir=$(mktemp -d)
+python3 -m zipapp scripts -m cycle:cli -p '/usr/bin/env python3' -o "$build_dir/forge"
+cp -n "$build_dir/forge" "$HOME/.local/bin/forge"
+export PATH="$HOME/.local/bin:$PATH"
+forge --version
 ```
 
-To install on your PATH, copy the archive to an unused executable path such as ~/.local/bin/forge. To upgrade, back up the previous archive first. To uninstall, remove only the installed executable. Project history stays in .forge/cycle.json. Keep it local and exclude .forge from commits, deployment and public assets.
-
-## Check a project
-
-From the root of a trusted Git project with a README, run the following example. Replace the check with your own acceptance test for actual product work.
+**2. Register a requirement once.** Run from the Git repository root.
 
 ```sh
-forge add R1 "README exists and contains text"
-forge test R1 python3 -c 'from pathlib import Path; import sys; sys.exit(not Path("README.md").read_text().strip())'
-forge status
+forge add tests "The Forge regression suite passes"
+forge test tests python3 -B -m unittest discover -s tests -v
 forge verify
-forge history
 ```
 
-- Use one writer at a time. Each ID binds to its first command. Keep commands stable by using versioned test scripts. A changed command is rejected. Correct the script or restore the original command and rerun. Back up state before any reviewed migration. V2 passes require new runs.
-- Use `forge test --timeout 60 R1 COMMAND ...` to change the default 300 seconds. Interrupted attempts require another run. Exit 124 in the recorded command can indicate a timeout.
-- `forge observe R1 "note"` adds context only. `forge block R1 "reason"` blocks until a successful rerun. `status` and `history` are informational. `verify` requires current passes for all registered IDs. Failed checks and blocked gates exit 1. Argument errors exit 2.
-- Run `forge report > .forge/report.json` after registering checks. Review the draft and run `forge gate .forge/report.json`. See [release procedure](references/release.md). Report files outside .forge can change the candidate fingerprint.
+Look for a `passed` result for `tests` and a verification count of one.
 
-## Trust boundary
+**3. Make an edit, then ask again.** Even a README change counts. Run `forge verify` and look for `recheck`. Rerun the same test command to get a current result.
 
-Only execute commands you have reviewed. Arguments and notes persist in plaintext. Keep credentials out. Files tracked by Git and nonignored working files contribute to the fingerprint except .forge. Untracked ignored inputs, external services and symlink targets need separate checks. Nested repositories require separate review. Large trees cost more to hash.
+```sh
+forge test tests python3 -B -m unittest discover -s tests -v
+forge verify
+```
 
-Local state is editable. Run IDs bind results to recorded commands but cannot authenticate a runner, detect meaningless tests or certify deployment safety. A command that does nothing and exits zero can pass. For release use reviewed assertions and independently protected CI evidence. The [documentation plan](docs/v3-documentation-plan.md) describes further work.
+In your own repository, substitute your project's test command on the **first** run. Use a version-controlled script if the underlying steps change often. Review changes to that script just as carefully as changes to the code it tests.
 
-## Contribute
+## Hand off work to a coding agent
 
-Run `python3 -B -m unittest discover -s tests -v` and the packaged demo. Keep the [V2 diagnostic](docs/evidence/reproduce-v2.py) as historical evidence. It expects a defect that V3 should reject.
+You can pair Forge with the [Codex skill](SKILL.md) or give an agent that can run shell commands this instruction after registering your checks.
+
+> Run `forge status` before editing. After your final edit, rerun the reviewed checks for this task and run `forge verify`. Report the exact commands, failures and anything you couldn't verify. If a check fails, preserve it and fix the cause. Ask before changing what the test asserts.
+
+Forge never automatically replays commands from a repository. Inspect any command before running it.
+
+## Command guide
+
+| Command | When to use it |
+|---|---|
+| `forge status` | See the current fingerprint and each requirement’s status |
+| `forge history` | Inspect attempts, exit codes, timing and notes as JSON |
+| `forge observe tests "Reproduced locally"` | Add context without changing the outcome |
+| `forge block tests "Missing test database"` | Keep verification blocked until a successful rerun |
+| `forge verify` | Require a current pass for every registered ID |
+| `forge report > .forge/report.json` | Draft a release checklist from the latest run IDs |
+| `forge gate .forge/report.json` | Check the reviewed report against the current tree and local results |
+
+Use `forge verify` in scripts. `forge status` is informational. A failed check or blocked gate exits with code 1. Invalid command syntax exits with code 2.
+
+<details>
+<summary><strong>Why did verification fail?</strong></summary>
+
+- **The test exited zero but Forge marked it failed.** The test may have changed the working tree. Check `git status --short` for generated files. Keep disposable output in an appropriate ignored directory.
+- **The command changed.** Each ID binds to its first command and arguments. Restore the original invocation. If you add a separate requirement, the existing one still counts.
+- **The check timed out.** The default is 300 seconds. Put the option before the ID, as in `forge test --timeout 600 tests python3 -B -m unittest discover -s tests -v`. Rerun interrupted checks.
+- **Local checks passed but the release gate blocked.** The [release procedure](references/release.md) requires separate checks named `scope`, `build`, `tests` and `docs`, plus a decision for each remaining category. Regenerate the report after reruns.
+
+</details>
+
+<details>
+<summary><strong>What exactly does Forge fingerprint?</strong></summary>
+
+Forge hashes tracked files and nonignored untracked files, including their paths and file modes, except the root `.forge/` directory. It reads symlink destinations as paths and does not follow them. A large repository takes longer to scan. Nested repositories need separate review.
+
+Ignored inputs, installed dependencies, environment variables and external services can change without changing the fingerprint. Rerun affected checks when those inputs change.
+
+</details>
+
+<details>
+<summary><strong>Where is my data stored?</strong></summary>
+
+Forge stores local state in `.forge/cycle.json`. Use one writer at a time. Keep `.forge/` out of commits, deployment bundles and public assets. Arguments and notes are stored in plaintext, so keep credentials out of both.
+
+Back up state before upgrading. V2 passes need fresh runs. To uninstall, remove only the CLI files you installed. Project history stays in the project.
+
+</details>
+
+## What a pass means
+
+A pass means a recorded command exited successfully against the current fingerprint. **A useless test can still pass.** Local history is editable, and Forge cannot authenticate who ran a check. For production decisions, inspect the assertions and confirm the results independently in protected CI.
+
+## Help us find the next false pass
+
+Can you make a stale result look current without editing Forge’s state? Or does a harmless change force expensive reruns in your workflow?
+
+[Open an issue](https://github.com/Pavandarivemula1/enterprise-forge/issues/new) with the smallest safe reproduction you can share. Include the command, what you expected and what happened. Please leave out credentials and private project files.
+
+[Contributor guide](CONTRIBUTING.md) · [Documentation roadmap](docs/v3-documentation-plan.md) · [MIT license](LICENSE)
