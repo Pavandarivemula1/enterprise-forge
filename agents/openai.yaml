@@ -1,0 +1,4 @@
+interface:
+  display_name: "Enterprise Forge"
+  short_description: "Plan, build, and verify production software"
+  default_prompt: "Use $enterprise-forge to build and verify the requested product."
