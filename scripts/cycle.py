@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import time
 import sys
+import uuid
+from forge import check, GATES
 
 ROOT = Path(".forge")
 STATE = ROOT / "cycle.json"
@@ -65,9 +67,53 @@ def run(command, timeout):
         return 124
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def demo():
+    original = Path.cwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            os.chdir(tmp)
+            subprocess.run(["git", "init", "-q"], check=True)
+            def step(*args, expected=0):
+                result = main(args)
+                if result != expected:
+                    raise ValueError("Unexpected demo result")
+            app = Path("app.py")
+            app.write_text("def twice(x): return x\n")
+            step("add", "R1", "Twice 4 must be 8")
+            cmd = ("test", "R1", sys.executable, "-B", "-c",
+                   "from app import twice; import sys; sys.exit(twice(4) != 8)")
+            step(*cmd, expected=1)
+            step("observe", "R1", "Manual note cannot override failure")
+            step("verify", expected=1)
+            app.write_text("def twice(x): return x*2\n")
+            step(*cmd)
+            step("verify")
+            app.write_text("def twice(x): return 0\n")
+            step("verify", expected=1)
+            print("Demo complete. Failure, repair and stale evidence behaved as expected.")
+        finally:
+            os.chdir(original)
+    return 0
+
+
+def verified(item, revision):
+    runs = item.get("runs", [])
+    if not runs or item.get("status") != "passed":
+        return False
+    last = runs[-1]
+    return (last["revision"] == revision == item["revision"] and
+            last["exit"] == 0 and last["command"] == item["command"]
+            and last["status"] == "passed" and bool(last["id"]))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="forge", description="Enterprise Forge | local requirement checks")
+    parser.add_argument("--version", action="version", version="Enterprise Forge 3.0.0-alpha.1")
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("demo", help="Exercise failure, repair and stale results in a temporary repo")
+    sub.add_parser("verify", help="Require current successful runs for every registered item")
+    sub.add_parser("report", help="Print a JSON release report draft")
+    sub.add_parser("history", help="Print recorded attempts as JSON")
     for name in ("add", "block", "observe", "test", "status", "gate"):
         part = sub.add_parser(name)
         if name == "status":
@@ -81,26 +127,44 @@ def main():
             part.add_argument("command", nargs=argparse.REMAINDER)
         else:
             part.add_argument("detail")
-    a = parser.parse_args()
+    a = parser.parse_args(argv)
+    if a.action == "demo":
+        return demo()
     if ROOT.is_symlink() or STATE.is_symlink():
         raise ValueError("Refusing linked state")
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     revision = digest()
-    if a.action in ("status", "gate"):
+    if a.action == "report":
+        checks = {}
+        for name in sorted(set(GATES).union(state)):
+            item = state.get(name, {})
+            if verified(item, revision):
+                checks[name] = dict(status="passed", evidence=item["runs"][-1]["id"])
+            else:
+                checks[name] = dict(status="unverified", evidence="")
+        print(json.dumps(dict(revision=revision, checks=checks), indent=2))
+        return 0
+    if a.action == "history":
+        print(json.dumps(state, indent=2))
+        return 0
+    if a.action in ("status", "gate", "verify"):
         print("Candidate", revision)
         pending = []
         for key, item in state.items():
             status = item["status"] if item.get("revision") == revision else "recheck"
+            if status == "passed" and not verified(item, revision):
+                status = "recheck"
             print(key, status, item["criterion"], item.get("detail", ""))
             if status != "passed":
                 pending.append(key)
-        if a.action == "gate":
+        if a.action != "status":
             if pending or not state:
                 print("BLOCKED: missing or incomplete requirements", *pending)
                 return 1
-            helper = Path(__file__).resolve().with_name("forge.py")
-            return subprocess.call([sys.executable, "-B", str(helper),
-                                    "check", a.report, revision])
+            if a.action == "verify":
+                print(f"Verified {len(state)} local checks. Release readiness not assessed.")
+                return 0
+            return check(a.report, revision, state)
         return 0
     key = a.key.strip()
     if not key or not getattr(a, "detail", "test").strip():
@@ -112,25 +176,44 @@ def main():
     elif a.action == "test":
         item = state[key]
         command = a.command[1:] if a.command[:1] == ["--"] else a.command
+        if not command or a.timeout < 1:
+            raise ValueError("Expected a test command and positive timeout")
+        if item.get("command", command) != command:
+            raise ValueError("Command changed. Restore the original check or register a new ID.")
+        item["command"] = command
+        attempt = dict(id=uuid.uuid4().hex, command=command, revision=revision,
+                       started=time.time(), status="running", exit=None)
+        item.setdefault("runs", []).append(attempt)
         item.update(status="running", revision=revision, detail=" ".join(command))
         save(state)
         start = time.monotonic()
-        code = run(command, a.timeout)
+        try:
+            code = run(command, a.timeout)
+        except OSError as error:
+            print(error, file=sys.stderr)
+            code = 127
         elapsed = round(time.monotonic() - start, 2)
         item.update(status="passed" if code == 0 and digest() == revision else "failed",
                     detail=f"{item['detail']} (exit {code}, {elapsed}s)")
+        attempt.update(status=item["status"], exit=code, seconds=elapsed)
         save(state)
-        print(key, item["status"], item["detail"])
+        print(key, item["status"], item["detail"], attempt["id"])
         return int(item["status"] != "passed")
+    elif a.action == "observe":
+        state[key].setdefault("notes", []).append(dict(revision=revision, text=a.detail))
+        print("Note saved. Verification status unchanged.")
     else:
-        state[key].update(status="blocked" if a.action == "block" else "passed",
-                          revision=revision, detail=a.detail)
+        state[key].update(status="blocked", revision=revision, detail=a.detail)
     save(state)
     return 0
 
 
-if __name__ == "__main__":
+def cli():
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Cycle error: {error}")
+
+
+if __name__ == "__main__":
+    cli()

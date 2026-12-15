@@ -7,6 +7,7 @@ Identify the exact candidate using a commit or artifact digest. Include uncommit
 | scope | Every requested journey mapped to a verified result |
 | build | Clean install, production build or equivalent, static checks |
 | tests | Relevant unit, integration, regression and end-to-end results |
+| docs | Clean setup, instructions, worked examples and applicable recovery guide |
 | access | Authentication, role isolation, secret handling, dependency review |
 | data | Integrity, migrations, retention, privacy and restore checks |
 | ux | Real browser flows, keyboard access, responsive and failure states |
@@ -14,12 +15,14 @@ Identify the exact candidate using a commit or artifact digest. Include uncommit
 | operations | Configuration, staging smoke test, monitoring and alerts |
 | rollback | Rehearsed recovery or documented tested reversal |
 
-Add named checks for product-specific risks. Write a temporary JSON report with this shape, expanding checks to include every key.
+Register scope, build, tests and docs as separate IDs. For docs, exercise onboarding from a clean checkout, check changed instructions and execute relevant examples. Register IDs for every applicable remaining row and every additional requirement. Use meaningful, reviewed commands with nonzero exits for failed assertions. Inspect what they test, including whether tests actually ran.
 
-    {"revision":"candidate-digest","checks":{"build":{"status":"passed","evidence":"Exact command, environment, result and log reference"}}}
+Use the installed forge command or substitute python3 -B /absolute/path/to/scripts/cycle.py.
 
-Use passed, failed, blocked, unverified or na. Give a concrete rationale for na. Scope, build and tests always require a pass. Run the bundled script using its absolute path.
+    forge verify
+    forge report > .forge/report.json
+    forge gate .forge/report.json
 
-    python3 /path/to/scripts/forge.py check report.json candidate-digest
+The draft binds passes to latest run IDs. Only for inapplicable optional categories, change unverified to na with a specific evidence rationale of at least 20 characters. Review every exclusion. Missing credentials do not justify exclusion. No manual note can substitute for a mandatory run. For manual work retain supporting observations separately. Regenerate after reruns.
 
-A nonzero exit blocks readiness. The helper checks coverage and status only. Inspect evidence independently, confirm it applies to the candidate and reject placeholders, stale results and unjustified exclusions. Missing environments or unavailable credentials leave checks unverified. Report the candidate, verdict, evidence, blockers and fixes. Distinguish staging verification from live deployment.
+A gate failure blocks release. A pass checks local record consistency only. Independently verify actual coverage, provenance, environment and behavior. Without trustworthy evidence keep readiness unverified. Report candidate, observed outcomes, blockers and remedies. Distinguish staging from production.

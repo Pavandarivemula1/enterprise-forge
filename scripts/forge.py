@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-GATES = "scope build tests access data ux performance operations rollback".split()
+GATES = "scope build tests docs access data ux performance operations rollback".split()
 
 
 def required(value):
@@ -14,13 +14,15 @@ def required(value):
     return value.strip()
 
 
-def check(path, revision):
+def check(path, revision, state=None):
     report = json.loads(Path(path).read_text(encoding="utf8"))
     if not isinstance(report, dict) or report.get("revision") != required(revision):
         raise ValueError("Missing or mismatched revision")
     checks = report.get("checks")
     if not isinstance(checks, dict):
         raise ValueError("Expected checks object")
+    if not state:
+        raise ValueError("Use cycle.py gate with a current run history")
     blocked = []
     for name in sorted(set(GATES).union(checks)):
         item = checks.get(name)
@@ -29,8 +31,12 @@ def check(path, revision):
             continue
         status = item.get("status")
         evidence = item.get("evidence")
-        allowed = ["passed"] if name in GATES[:3] else ["passed", "na"]
-        if status not in allowed or not isinstance(evidence, str) or not evidence.strip():
+        if status == "na" and name in GATES[4:]:
+            if isinstance(evidence, str) and len(evidence.strip()) >= 20:
+                continue
+        if status != "passed" or name not in state or not isinstance(evidence, str):
+            blocked.append(name)
+        elif evidence != state[name]["runs"][-1]["id"]:
             blocked.append(name)
     if blocked:
         print("BLOCKED", ", ".join(blocked))
@@ -51,7 +57,7 @@ def main():
         add.add_argument(field, type=required)
     args = parser.parse_args()
     if args.mode == "check":
-        return check(args.report, args.revision)
+        raise ValueError("Use cycle.py gate REPORT for verified run IDs")
     folder = Path(".forge")
     cache = folder / "knowledge.jsonl"
     if folder.is_symlink() or cache.is_symlink():
