@@ -5,14 +5,15 @@ description: Plan and implement multi-feature products from a brief, resume stag
 
 # Enterprise Forge
 
-Interpret the word after $enterprise-forge as a mode when present. Default to build for implementation requests and eco effort. Preserve the user's stack, scope, budget and existing work. Ask for the product goal if missing.
+Interpret the word after $enterprise-forge as a mode when present. Default to auto for product ideas and implementation requests and eco effort. Preserve the user's stack, scope, budget and existing work. Ask for the product goal if missing.
 
 ## Route the request
 
 - **plan** — Map users, core journeys, constraints, non-goals, data boundaries and acceptance criteria to ordered milestones. Identify the first end-to-end slice and major risks. Stop before coding.
 - **audit** — Inspect existing functionality against requested journeys. Trace UI through persistence. Report reproducible gaps with impact, file locations, evidence and prioritized fixes. Keep the project unchanged unless repairs are requested.
 - **learn** — Follow [knowledge.md](references/knowledge.md) to discover, extract, evaluate and cache guidance. Use this within build for material knowledge gaps, then resume implementation.
-- **build / continue** — Follow the development loop below. Continue through all requested milestones while authorized and feasible.
+- **auto / build / continue** — Use [execution.md](references/execution.md) and the development loop below. A bare product idea is enough to begin. Infer reversible details and proceed without pausing for plan approval. Continue through all requested milestones while authorized and feasible.
+- **deploy** — Apply [execution.md](references/execution.md) to the authorized target after release checks.
 - **release** — Follow [release.md](references/release.md). Assess readiness without deploying unless deployment was requested.
 
 ## Development loop
