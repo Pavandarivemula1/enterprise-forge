@@ -1,5 +1,7 @@
 """Track product requirements and candidate-specific checks. Run from project root."""
 import argparse
+import contextlib
+import io
 import hashlib
 import json
 import os
@@ -74,7 +76,8 @@ def demo():
             os.chdir(tmp)
             subprocess.run(["git", "init", "-q"], check=True)
             def step(*args, expected=0):
-                result = main(args)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = main(args)
                 if result != expected:
                     raise ValueError("Unexpected demo result")
             app = Path("app.py")
@@ -83,14 +86,17 @@ def demo():
             cmd = ("test", "R1", sys.executable, "-B", "-c",
                    "from app import twice; import sys; sys.exit(twice(4) != 8)")
             step(*cmd, expected=1)
+            print("FAIL     twice(4) returned 4. Expected 8.")
             step("observe", "R1", "Manual note cannot override failure")
             step("verify", expected=1)
+            print("BLOCKED  A manual note cannot erase the failed check.")
             app.write_text("def twice(x): return x*2\n")
             step(*cmd)
             step("verify")
+            print("PASS     Fixed the function and reran the same check.")
             app.write_text("def twice(x): return 0\n")
             step("verify", expected=1)
-            print("Demo complete. Failure, repair and stale evidence behaved as expected.")
+            print("RECHECK  Code changed again. Previous pass is stale.")
         finally:
             os.chdir(original)
     return 0
@@ -108,7 +114,7 @@ def verified(item, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="forge", description="Enterprise Forge | local requirement checks")
-    parser.add_argument("--version", action="version", version="Enterprise Forge 3.0.0-alpha.1")
+    parser.add_argument("--version", action="version", version="Enterprise Forge 3.0.0-alpha.2")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("demo", help="Exercise failure, repair and stale results in a temporary repo")
     sub.add_parser("verify", help="Require current successful runs for every registered item")

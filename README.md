@@ -1,17 +1,38 @@
-# Enterprise Forge 3 · local alpha
+# Enterprise Forge
 
-Run repeatable checks against a Git working tree. Record failures, rerun the same command after a fix and catch stale results. The companion Codex skill handles planning and implementation. This CLI works without an AI subscription.
+**Your coding agent says “done.” Did the tests pass on the code you have now?**
 
-## Try it in a minute
+Forge is a local CLI that ties a check to a Git working tree. A manual note cannot turn a failure into a pass. Edit the code after a successful run and Forge asks for a fresh check.
 
-Use Python 3.10+ and Git on Linux. From a trusted checkout build a standalone Python archive with the standard library.
+[Try the demo](#try-the-demo) · [See the original bug](docs/evidence/v2-result.txt) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+
+## Try the demo
+
+Python 3.10+ and Git on Linux. No API key, package install or AI subscription required.
+
+```sh
+git clone https://github.com/Pavandarivemula1/enterprise-forge.git
+cd enterprise-forge
+python3 -B scripts/cycle.py demo
+```
+
+```text
+FAIL     twice(4) returned 4. Expected 8.
+BLOCKED  A manual note cannot erase the failed check.
+PASS     Fixed the function and reran the same check.
+RECHECK  Code changed again. Previous pass is stale.
+```
+
+The demo uses a temporary repository and a scripted repair. It exits zero only if the expected outcomes occur. Forge records commands you run. It cannot judge test quality or prevent someone from editing local state. Use the optional [Codex skill](SKILL.md) for development workflows.
+
+## Build the CLI
+
+From a trusted checkout, build a single-file Python archive.
 
 ```sh
 python3 -m zipapp scripts -m cycle:cli -p '/usr/bin/env python3' -o /tmp/enterprise-forge.pyz
 python3 /tmp/enterprise-forge.pyz demo
 ```
-
-The demo uses a disposable Git repository. Expect a failed assertion, a blocked manual override, one successful repair and a blocked stale result. The demo itself exits zero when all these outcomes occur.
 
 To install on your PATH, copy the archive to an unused executable path such as ~/.local/bin/forge. To upgrade, back up the previous archive first. To uninstall, remove only the installed executable. Project history stays in .forge/cycle.json. Keep it local and exclude .forge from commits, deployment and public assets.
 
